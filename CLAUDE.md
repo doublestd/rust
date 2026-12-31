@@ -23,7 +23,9 @@ cargo doc --no-deps --open
 ```
 
 CI (`.github/workflows/ci.yml`) runs these with warnings as errors, plus `cargo package` and a
-test on the MSRV (1.85, `rust-version` in `Cargo.toml`).
+test on the MSRV (1.85, `rust-version` in `Cargo.toml`). On `main`, its `publish` job
+publishes to crates.io (trusted publishing) whenever `version` in `Cargo.toml` is not
+published yet; see the `release` skill.
 
 ## Skills
 
