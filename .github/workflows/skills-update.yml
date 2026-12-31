@@ -1,0 +1,66 @@
+name: Scheduled Skills Update
+
+# Dependabot does not know about agent skills (skills-lock.json, .agents/skills/, .claude/skills/),
+# so `skills update` refreshes them and a PR is opened only when something changed upstream.
+
+on:
+  schedule:
+    - cron: "0 4 * * 1" # every Monday 04:00 UTC
+  workflow_dispatch:
+
+concurrency: ${{ github.workflow }}
+
+jobs:
+  skills-update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+
+      - name: Check for an already-open update PR
+        id: existing-pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          existing=$(gh pr list --state open --limit 1000 --json headRefName,url \
+            --jq '[.[] | select(.headRefName | startswith("chore/skills-update-"))][0].url // ""')
+          echo "url=$existing" >> "$GITHUB_OUTPUT"
+
+      - name: Run skills update
+        if: steps.existing-pr.outputs.url == ''
+        run: npx -y skills@1.13.1 update -y
+
+      - name: Commit and open a PR if anything changed
+        if: steps.existing-pr.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: chore/skills-update-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No skill changes -- nothing to do."
+            exit 0
+          fi
+          git checkout -b "$BRANCH"
+          git add skills-lock.json .agents .claude/skills
+          git commit -m "chore(skills): scheduled update via skills"
+          git push -u origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "chore(skills): scheduled update" \
+            --body "Automated \`skills update\` run. Review upstream changes before merging."
+
+      - name: Report skipped run
+        if: steps.existing-pr.outputs.url != ''
+        run: echo "Skipping -- an update PR is already open: ${{ steps.existing-pr.outputs.url }}"
