@@ -63,4 +63,5 @@ jobs:
 
       - name: Report skipped run
         if: steps.existing-pr.outputs.url != ''
-        run: echo "Skipping -- an update PR is already open: ${{ steps.existing-pr.outputs.url }}"
+        run: |
+          echo "Skipping -- an update PR is already open: ${{ steps.existing-pr.outputs.url }}"
